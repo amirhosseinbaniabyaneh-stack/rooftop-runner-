@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101923">
+<title>Rooftop Runner — First-Person Parkour</title>
+<style>
+:root{color-scheme:dark;--cyan:#6de3f5;--panel:#142433;--muted:#a9bfce}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#29495b 0,#101923 55%,#090f16 100%);font-family:Inter,system-ui,Segoe UI,sans-serif;color:#f4f8fb;min-height:100vh}
+main{width:min(1100px,96vw);margin:24px auto 36px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 2px 14px}
+.brand{font-weight:950;letter-spacing:.13em;font-size:clamp(17px,3vw,25px)}.brand span{color:var(--cyan)}
+.pill{font-size:11px;letter-spacing:.12em;border:1px solid #477186;border-radius:99px;padding:7px 11px;color:#b9dbe5}
+.game-shell{background:#0b1520;border:1px solid #355166;border-radius:18px;padding:12px;box-shadow:0 24px 80px #0008}
+.hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:3px 4px 11px;color:#c5d8e2;font-size:12px;letter-spacing:.07em}
+.hud strong{color:white;font-variant-numeric:tabular-nums}
+.stage{position:relative;overflow:hidden;border-radius:12px;background:#769aaa}
+canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:linear-gradient(#071521a8,#071521d9)}
+.overlay-card{max-width:430px}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:.22em;font-weight:800}
+h1{font-size:clamp(35px,8vw,64px);line-height:.95;margin:12px 0 15px;letter-spacing:-.055em}
+.overlay p{color:#d2e0e8;line-height:1.55;font-size:14px}
+button{border:1px solid #587b90;background:#213a4d;color:#fff;padding:12px 17px;border-radius:11px;font-weight:800;letter-spacing:.04em;cursor:pointer;transition:transform .12s,background .12s}
+button:hover{background:#31566d}button:active{transform:translateY(2px)}button:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.primary{background:#087f9d;border-color:#32b6d0}.primary:hover{background:#099bbd}
+.controls{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 0 5px}
+.controls button{min-width:100px}.controls .trick{background:#7549a7;border-color:#b08be0;min-width:135px}.controls .trick:hover{background:#8c5cc2}
+.note{text-align:center;color:var(--muted);font-size:11px;line-height:1.6;margin:8px 0 2px}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#829aa9;font-size:11px;padding:12px 4px}
+@media(max-width:540px){main{margin:10px auto}.game-shell{padding:7px}.controls{gap:7px}.controls button{min-width:82px;padding:11px 10px}.controls .trick{min-width:112px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">ROOFTOP <span>RUNNER</span></div><div class="pill">FIRST-PERSON ARCADE PARKOUR</div></header>
+<section class="game-shell" aria-label="Rooftop Runner game">
+<div class="hud"><span>RUN <strong id="distance">000</strong> m</span><span>BEST <strong id="best">000</strong> m</span><span id="district">DOWNTOWN / 01</span><span id="state">READY</span></div>
+<div class="stage">
+<canvas id="game" width="960" height="540" aria-label="Rooftop Runner game scene"></canvas>
+<div class="overlay" id="overlay"><div class="overlay-card"><div class="eyebrow">A CITY ABOVE THE CLOUDS</div><h1>ROOFTOP<br><span style="color:var(--cyan)">RUNNER</span></h1><p>Race across a stylized city skyline. Change lanes, clear rooftop obstacles and time your special acrobatic trick for bonus points.</p><button class="primary" id="start">START RUN&nbsp; →</button><p style="font-size:11px">Keyboard: A / D or ← / → · Space: jump · E: acrobatic trick</p></div></div>
+</div>
+<div class="controls">
+<button id="left" aria-label="Move left">← LEFT</button>
+<button class="primary" id="jump">↑ JUMP</button>
+<button class="trick" id="trick">✦ ACROBAT</button>
+<button id="right" aria-label="Move right">RIGHT →</button>
+</div>
+<div class="note" id="hint">ACROBAT is a special move with a short cooldown. A well-timed trick earns style points.</div>
+</section>
+<footer><span>ROOFTOP RUNNER · STUDENT GAME PROJECT</span><span>Single-file HTML · Runs in a modern browser</span></footer>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),$=id=>document.getElementById(id);
+const W=960,H=540;let active=false,over=false,last=0,dist=0,best=0,lane=0,jump=0,trick=0,trickCooldown=0,spawn=0,objects=[],flash=0,style=0;
+const rand=(a,b)=>a+Math.random()*(b-a);
+function poly(points,fill){ctx.fillStyle=fill;ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();ctx.fill()}
+function skyline(){
+ let g=ctx.createLinearGradient(0,0,0,360);g.addColorStop(0,'#426d89');g.addColorStop(.58,'#9bbdc5');g.addColorStop(1,'#e5c7a6');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ let sun=ctx.createRadialGradient(745,105,4,745,105,145);sun.addColorStop(0,'#fff5d5aa');sun.addColorStop(1,'#fff5d500');ctx.fillStyle=sun;ctx.fillRect(570,0,350,260);
+ for(let i=0;i<38;i++){let x=i*27-12,h=45+(i*71)%105,w=18+(i*13)%22;ctx.fillStyle=i%3?'#718b94':'#607b86';ctx.fillRect(x,275-h,w,h);ctx.fillStyle='#f0d7a455';for(let y=285-h;y<270;y+=13)for(let xx=x+5;xx<x+w-3;xx+=9)ctx.fillRect(xx,y,3,5)}
+ for(let side of [-1,1])for(let i=0;i<5;i++){let x=480+side*(150+i*85),w=55+i*12,h=105+i*24;poly([[x,295-h],[x+side*w,310-h],[x+side*w,420],[x,390]],i%2?'#566a75':'#465b68');for(let y=320-h;y<390;y+=23)for(let xx=x+side*7;Math.abs(xx-x)<w-8;xx+=side*15){ctx.fillStyle='#e2c98b66';ctx.fillRect(xx,y,5,8)}}
+}
+function roof(){
+ poly([[380,170],[580,170],[960,540],[0,540]],'#657477');poly([[0,310],[380,170],[380,540],[0,540]],'#26383d');poly([[580,170],[960,310],[960,540],[580,540]],'#26383d');
+ for(let z=8;z<100;z+=9){let t=1-z/100,y=170+t*t*370;ctx.strokeStyle='#d9dedb55';ctx.lineWidth=2+z/25;ctx.beginPath();ctx.moveTo(480-(100-z)*3,y);ctx.lineTo(480+(100-z)*3,y);ctx.stroke()}
+ ctx.strokeStyle='#c2b9a2';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,310);ctx.lineTo(380,170);ctx.moveTo(960,310);ctx.lineTo(580,170);ctx.stroke();
+}
+function project(z,l){let t=1-z/100;return{x:480+l*(80+t*150),y:170+t*t*370,s:.12+t*1.35}}
+function drawObj(o){let p=project(o.z,o.lane),s=p.s,x=p.x,y=p.y;if(o.type==='gap'){let w=70*s;poly([[x-w,y-4*s],[x+w,y-4*s],[x+w*1.15,y+35*s],[x-w*1.15,y+35*s]],'#10171d');ctx.strokeStyle='#efc66c';ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(x-w,y-4*s);ctx.lineTo(x+w,y-4*s);ctx.stroke()}else{let w=30*s,h=42*s;poly([[x-w,y-h],[x+w,y-h],[x+w,y+8*s],[x-w,y+8*s]],'#b77a48');poly([[x-w,y-h],[x,y-h-10*s],[x+w,y-h],[x,y-h+5*s]],'#d59a62');ctx.strokeStyle='#5e4637';ctx.lineWidth=2*s;ctx.strokeRect(x-w,y-h,w*2,h+8*s)}}
+function drawPlayer(){let lift=jump>0?Math.sin(jump*Math.PI)*65:0,sway=Math.sin(dist*.18)*5,roll=trick>0?Math.sin(trick*Math.PI*4)*20:0;
+ ctx.save();ctx.translate(480,0);ctx.rotate(roll*.002);
+ poly([[-480,540],[-480,480+lift],[ -345+sway,440+lift],[-300,540]],'#283d48');poly([[480,540],[480,480+lift],[345-sway,440+lift],[300,540]],'#283d48');
+ poly([[-480,540],[-480,510+lift],[-330+sway,470+lift],[-305,540]],'#c28b6b');poly([[480,540],[480,510+lift],[330-sway,470+lift],[305,540]],'#c28b6b');
+ if(trick>0){ctx.strokeStyle='#d7b4ff';ctx.lineWidth=5;ctx.globalAlpha=.6;ctx.beginPath();ctx.arc(0,390,80+Math.sin(trick*15)*15,0,Math.PI*2);ctx.stroke()}
+ ctx.restore();
+}
+function draw(){skyline();roof();objects.slice().sort((a,b)=>b.z-a.z).forEach(drawObj);drawPlayer();let v=ctx.createRadialGradient(480,270,180,480,270,650);v.addColorStop(0,'#0000');v.addColorStop(1,'#07131d77');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+ if(flash>0){ctx.fillStyle='#d9b5ff';ctx.font='bold 22px system-ui';ctx.textAlign='center';ctx.fillText('STYLE +50',480,90)}
+}
+function spawnObj(){objects.push({type:Math.random()<.42?'gap':'crate',lane:Math.floor(Math.random()*3)-1,z:95})}
+function updateHud(){$('distance').textContent=String(Math.floor(dist)).padStart(3,'0');$('best').textContent=String(best).padStart(3,'0');$('district').textContent=dist<300?'DOWNTOWN / 01':dist<800?'MIDTOWN / 02':'SKYLINE / 03';$('state').textContent=active?'RUNNING':'READY'}
+function end(){active=false;over=true;best=Math.max(best,Math.floor(dist));updateHud();$('state').textContent='RUN OVER';$('overlay').style.display='grid';$('overlay').innerHTML=`<div class="overlay-card"><div class="eyebrow">RUN COMPLETE</div><h1 style="font-size:52px">NICE<br><span style="color:var(--cyan)">TRY.</span></h1><p>Distance: <b>${Math.floor(dist)} m</b><br>Style points: <b>${style}</b></p><button class="primary" id="again">RUN AGAIN&nbsp; ↻</button><p style="font-size:11px">Press R to restart</p></div>`;$('again').onclick=start}
+function start(){active=true;over=false;dist=0;lane=0;jump=0;trick=0;trickCooldown=0;spawn=0;objects=[];style=0;flash=0;$('overlay').style.display='none';updateHud();last=performance.now();requestAnimationFrame(loop)}
+function move(d){if(active)lane=Math.max(-1,Math.min(1,lane+d))}
+function doJump(){if(active&&jump===0&&trick===0)jump=1}
+function doTrick(){if(!active||trickCooldown>0||jump===0)return;trick=1;trickCooldown=2.2;style+=50;flash=.8;$('hint').textContent='✦ ACROBATIC TRICK! +50 STYLE POINTS';}
+function loop(now){if(!active)return;let dt=Math.min((now-last)/16.67,2);last=now;dist+=.36*dt+dist/7000*dt;
+ if(jump>0)jump=Math.max(0,jump-.045*dt);if(trick>0)trick=Math.max(0,trick-.055*dt);if(trickCooldown>0)trickCooldown=Math.max(0,trickCooldown-.0167*dt);if(flash>0)flash-=.0167*dt;
+ spawn+=.36*dt+dist/7000*dt;if(spawn>15){spawn=0;spawnObj()}objects.forEach(o=>o.z-=(.36+dist/7000)*dt*1.65);objects=objects.filter(o=>o.z>-5);
+ for(const o of objects)if(o.z<2.4&&o.z>-.2&&Math.abs(o.lane-lane)<.5){if(o.type==='crate'&&jump<.25)return end();if(o.type==='gap'&&jump<.45)return end()}
+ if(trickCooldown>0)$('trick').textContent='✦ '+trickCooldown.toFixed(1)+'s';else $('trick').textContent='✦ ACROBAT';
+ $('hint').textContent=trickCooldown>0?'Acrobat recharging…': 'ACROBAT is ready when you are airborne. Press it during a jump for a style bonus.';
+ updateHud();draw();requestAnimationFrame(loop)}
+$('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);$('jump').onclick=doJump;$('trick').onclick=doTrick;$('start').onclick=start;
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))e.preventDefault();if(e.repeat)return;if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a')move(-1);if(e.key==='ArrowRight'||e.key.toLowerCase()==='d')move(1);if(e.key===' '||e.key==='ArrowUp'||e.key.toLowerCase()==='w')doJump();if(e.key.toLowerCase()==='e')doTrick();if(e.key.toLowerCase()==='r')start()});
+draw();updateHud();
+})();
+</script>
+</body></html>
